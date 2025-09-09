@@ -23,7 +23,9 @@ export function BypassTool() {
     },
     onSuccess: (data: BypassRequest) => {
       setCurrentRequestId(data.id);
+      // Force clear all cached data and refetch
       queryClient.invalidateQueries({ queryKey: ['/api/bypass'] });
+      queryClient.removeQueries({ queryKey: ['/api/bypass'] });
     },
     onError: (error: Error) => {
       toast({
@@ -41,8 +43,12 @@ export function BypassTool() {
       if (!data?.status || data.status === 'completed' || data.status === 'failed') {
         return false;
       }
-      return 2000; // Poll every 2 seconds while processing
+      return 1000; // Poll every 1 second while processing
     },
+    staleTime: 0, // Always fetch fresh data
+    cacheTime: 0, // Don't cache old data
+    refetchOnWindowFocus: true,
+    refetchOnMount: true,
   });
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -79,6 +85,8 @@ export function BypassTool() {
   const handleReset = () => {
     setUrl('');
     setCurrentRequestId(null);
+    // Clear all cache when resetting
+    queryClient.clear();
   };
 
   const copyToClipboard = async (text: string) => {

@@ -376,8 +376,9 @@ export class BypassService {
     }
   }
 
-  // Mock bypass for demonstration when browser automation is not available
+  // Mock bypass for demonstration when browser automation is not available  
   private async mockBypassUrl(requestId: string): Promise<void> {
+    console.log('Starting mock bypass for request:', requestId);
     const request = await storage.getBypassRequest(requestId);
     if (!request) {
       throw new Error('Bypass request not found');
