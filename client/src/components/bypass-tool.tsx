@@ -38,7 +38,8 @@ export function BypassTool() {
     queryKey: ['/api/bypass', currentRequestId],
     enabled: !!currentRequestId,
     refetchInterval: (data) => {
-      if (!data?.status || data.status === 'completed' || data.status === 'failed') {
+      const request = data as BypassRequest | undefined;
+      if (!request?.status || request.status === 'completed' || request.status === 'failed') {
         return false;
       }
       return 2000; // Poll every 2 seconds while processing
@@ -151,14 +152,14 @@ export function BypassTool() {
           {/* Progress Section */}
           {bypassRequest && (
             <div data-testid="section-progress">
-              <ProgressTracker request={bypassRequest} />
+              <ProgressTracker request={bypassRequest as BypassRequest} />
             </div>
           )}
 
           {/* Result Section */}
-          {bypassRequest && (bypassRequest.status === 'completed' || bypassRequest.status === 'failed') && (
+          {bypassRequest && ((bypassRequest as BypassRequest).status === 'completed' || (bypassRequest as BypassRequest).status === 'failed') && (
             <div data-testid="section-result">
-              {bypassRequest.status === 'completed' && bypassRequest.finalUrl ? (
+              {(bypassRequest as BypassRequest).status === 'completed' && (bypassRequest as BypassRequest).finalUrl ? (
                 <Alert className="bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800">
                   <CheckCircle2 className="h-4 w-4 text-green-600" />
                   <AlertDescription>
@@ -179,12 +180,12 @@ export function BypassTool() {
                             className="text-sm font-mono text-foreground break-all flex-1"
                             data-testid="text-final-url"
                           >
-                            {bypassRequest.finalUrl}
+                            {(bypassRequest as BypassRequest).finalUrl}
                           </span>
                           <Button
                             variant="ghost"
                             size="icon"
-                            onClick={() => copyToClipboard(bypassRequest.finalUrl!)}
+                            onClick={() => copyToClipboard((bypassRequest as BypassRequest).finalUrl!)}
                             title="Copy URL"
                             data-testid="button-copy-url"
                           >
@@ -200,7 +201,7 @@ export function BypassTool() {
                           className="bg-green-600 hover:bg-green-700"
                           data-testid="button-open-link"
                         >
-                          <a href={bypassRequest.finalUrl} target="_blank" rel="noopener noreferrer">
+                          <a href={(bypassRequest as BypassRequest).finalUrl!} target="_blank" rel="noopener noreferrer">
                             <ExternalLink className="h-3 w-3 mr-1" />
                             Fur Link-ka
                           </a>
@@ -226,7 +227,7 @@ export function BypassTool() {
                       <div>
                         <h3 className="text-sm font-medium">Khalad ayaa dhacay</h3>
                         <p className="text-xs mt-1" data-testid="text-error-message">
-                          {bypassRequest.errorMessage || 'Ma awoodin inaan bypass gareeyo link-kan'}
+                          {(bypassRequest as BypassRequest).errorMessage || 'Ma awoodin inaan bypass gareeyo link-kan'}
                         </p>
                       </div>
                       

@@ -196,12 +196,17 @@ export class BypassService {
       }
 
       // Wait for and handle any additional verification steps
-      await page.waitForTimeout(3000);
+      await page.waitForSelector('body', { timeout: 3000 }).catch(() => {});
 
       // Look for continue buttons or similar elements
       const continueButtons = await page.$$('input[type="submit"], button[type="submit"], .btn');
       for (const button of continueButtons) {
-        const text = await page.evaluate(el => el.textContent || el.value, button);
+        const text = await page.evaluate(el => {
+          if (el instanceof HTMLInputElement) {
+            return el.textContent || el.value;
+          }
+          return el.textContent || '';
+        }, button);
         if (text && (text.includes('Continue') || text.includes('Submit') || text.includes('Click'))) {
           await button.click();
           await page.waitForNavigation({ waitUntil: 'networkidle0', timeout: 15000 });
@@ -288,14 +293,19 @@ export class BypassService {
 
     try {
       // Wait for potential verification elements
-      await page.waitForTimeout(5000);
+      await page.waitForSelector('body', { timeout: 5000 }).catch(() => {});
 
       // Look for continue or download buttons
       const buttons = await page.$$('button, a, input[type="submit"]');
       let clicked = false;
 
       for (const button of buttons) {
-        const text = await page.evaluate(el => (el.textContent || el.value || '').toLowerCase(), button);
+        const text = await page.evaluate(el => {
+          if (el instanceof HTMLInputElement) {
+            return (el.textContent || el.value || '').toLowerCase();
+          }
+          return (el.textContent || '').toLowerCase();
+        }, button);
         if (text.includes('continue') || text.includes('download') || text.includes('get link')) {
           await button.click();
           await page.waitForNavigation({ waitUntil: 'networkidle0', timeout: 15000 });
