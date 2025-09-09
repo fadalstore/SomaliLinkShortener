@@ -41,7 +41,7 @@ export class BypassService {
             '--ignore-certificate-errors-spki-list',
             '--disable-features=TranslateUI',
           ],
-          executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
+          executablePath: '/nix/store/zi4f80l169xlmivz8vja8wlphq74qqk0-chromium-125.0.6422.141/bin/chromium',
         });
       } catch (error) {
         console.error('Browser launch failed, switching to mock mode:', error);
