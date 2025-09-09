@@ -13,7 +13,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const bypassRequest = await storage.createBypassRequest(validatedData);
       
       // Start bypass process asynchronously
-      bypassService.bypassUrl(bypassRequest.id).catch(console.error);
+      bypassService.bypassUrl(bypassRequest.id).catch(error => {
+        console.error('Bypass error:', error);
+        // Update the request with error status
+        storage.updateBypassRequest(bypassRequest.id, {
+          status: 'failed',
+          errorMessage: error.message || 'Unknown error occurred'
+        }).catch(console.error);
+      });
       
       res.json(bypassRequest);
     } catch (error) {
