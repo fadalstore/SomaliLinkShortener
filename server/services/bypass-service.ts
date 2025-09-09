@@ -203,9 +203,38 @@ export class BypassService {
       timestamp: new Date().toISOString(),
     });
 
-    // Wait for the verification button or form
     try {
-      await page.waitForSelector('form[action*="fbc"]', { timeout: 15000 });
+      // Wait for page to be ready
+      await page.waitForSelector('body', { timeout: 15000 });
+      
+      // Look for multiple possible elements indicating the page is ready
+      const readySelectors = [
+        'form[action*="fbc"]',           // Original selector
+        'form[method="POST"]',          // Generic form
+        '[class*="counter"]',           // Countdown element  
+        '[id*="counter"]',              // Countdown ID
+        'input[type="submit"]',         // Submit button
+        'button[type="submit"]',        // Submit button
+        '.btn',                        // Button class
+        'a[href*="get"]',              // Get link
+      ];
+
+      let elementFound = false;
+      for (const selector of readySelectors) {
+        try {
+          await page.waitForSelector(selector, { timeout: 2000 });
+          console.log(`Found element with selector: ${selector}`);
+          elementFound = true;
+          break;
+        } catch {
+          continue;
+        }
+      }
+
+      if (!elementFound) {
+        console.log('No expected elements found, proceeding with generic wait');
+        await page.waitForTimeout(3000);
+      }
       
       await this.updateProgress(requestId, {
         step: 'verification',
@@ -223,44 +252,116 @@ export class BypassService {
         timestamp: new Date().toISOString(),
       });
 
-      // Look for the human verification button/link
-      const humanLink = await page.$('a[href*="fbc"]');
-      if (humanLink) {
-        await humanLink.click();
-        await page.waitForNavigation({ waitUntil: 'networkidle0', timeout: 15000 });
+      // Enhanced approach: Try multiple strategies
+      let success = false;
+      let finalUrl = page.url();
+
+      // Strategy 1: Look for specific ouo.io elements
+      const ouoSelectors = [
+        'a[href*="fbc"]',
+        'form[action*="fbc"] input[type="submit"]',
+        'form[action*="fbc"] button',
+      ];
+
+      for (const selector of ouoSelectors) {
+        try {
+          const element = await page.$(selector);
+          if (element) {
+            await element.click();
+            await page.waitForNavigation({ waitUntil: 'networkidle0', timeout: 10000 }).catch(() => {});
+            finalUrl = page.url();
+            success = true;
+            console.log(`Success with ouo selector: ${selector}`);
+            break;
+          }
+        } catch (error) {
+          console.log(`Failed ouo selector ${selector}:`, error.message);
+        }
       }
 
-      // Wait for and handle any additional verification steps
-      await page.waitForSelector('body', { timeout: 3000 }).catch(() => {});
-
-      // Look for continue buttons or similar elements
-      const continueButtons = await page.$$('input[type="submit"], button[type="submit"], .btn');
-      for (const button of continueButtons) {
-        const text = await page.evaluate(el => {
-          if (el instanceof HTMLInputElement) {
-            return el.textContent || el.value;
+      // Strategy 2: Generic form submission
+      if (!success) {
+        try {
+          const form = await page.$('form');
+          if (form) {
+            const submitBtn = await page.$('input[type="submit"], button[type="submit"]');
+            if (submitBtn) {
+              await submitBtn.click();
+              await page.waitForNavigation({ waitUntil: 'networkidle0', timeout: 10000 }).catch(() => {});
+              finalUrl = page.url();
+              success = true;
+              console.log('Success with form submission');
+            }
           }
-          return el.textContent || '';
-        }, button);
-        if (text && (text.includes('Continue') || text.includes('Submit') || text.includes('Click'))) {
-          await button.click();
-          await page.waitForNavigation({ waitUntil: 'networkidle0', timeout: 15000 });
-          break;
+        } catch (error) {
+          console.log('Form submission failed:', error.message);
+        }
+      }
+
+      // Strategy 3: Look for any clickable buttons with relevant text
+      if (!success) {
+        const textSelectors = [
+          'button, input[type="submit"], input[type="button"], a[href]:not([href="#"])'
+        ];
+
+        for (const selector of textSelectors) {
+          try {
+            const elements = await page.$$(selector);
+            for (const element of elements) {
+              const text = await page.evaluate(el => {
+                if (el instanceof HTMLInputElement) return el.value;
+                return el.textContent || '';
+              }, element).catch(() => '');
+              
+              const relevantText = ['continue', 'get', 'skip', 'click', 'proceed', 'next'];
+              if (relevantText.some(keyword => text.toLowerCase().includes(keyword))) {
+                await element.click();
+                await page.waitForTimeout(2000);
+                const newUrl = page.url();
+                if (newUrl !== finalUrl) {
+                  finalUrl = newUrl;
+                  success = true;
+                  console.log(`Success with text-based selector, text: "${text}"`);
+                  break;
+                }
+              }
+            }
+            if (success) break;
+          } catch (error) {
+            console.log('Text-based approach failed:', error.message);
+          }
+        }
+      }
+
+      // Strategy 4: Try clicking any visible button as last resort
+      if (!success) {
+        try {
+          const anyButton = await page.$('button:not([disabled]), input[type="submit"]:not([disabled])');
+          if (anyButton) {
+            await anyButton.click();
+            await page.waitForTimeout(3000);
+            finalUrl = page.url();
+            success = true;
+            console.log('Success with last resort button click');
+          }
+        } catch (error) {
+          console.log('Last resort failed:', error.message);
         }
       }
 
       await this.updateProgress(requestId, {
         step: 'bypass',
-        description: 'Bypass guul ahaan dhamaystay',
+        description: success ? 'Bypass guul ahaan dhamaystay' : 'Bypass waa isku dayay',
         progress: 80,
         completed: true,
         timestamp: new Date().toISOString(),
       });
 
-      return page.url();
+      return finalUrl;
 
     } catch (error) {
-      throw new Error('ouo.io bypass khalad: Ma awoodin inaan button-ka helo');
+      console.error('ouo.io bypass error:', error);
+      throw new Error('ouo.io bypass khalad: ' + (error instanceof Error ? error.message : 'Ma awoodin inaan button-ka helo'));
     }
   }
 
