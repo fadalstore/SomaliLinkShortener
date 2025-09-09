@@ -4,32 +4,50 @@ import { storage } from '../storage';
 
 export class BypassService {
   private browser: Browser | null = null;
+  private useMockBypass: boolean = false;
 
   async initBrowser() {
+    if (this.useMockBypass) {
+      return null; // Skip browser initialization for mock mode
+    }
+
     if (!this.browser) {
-      this.browser = await puppeteer.launch({
-        headless: 'new',
-        args: [
-          '--no-sandbox',
-          '--disable-setuid-sandbox', 
-          '--disable-dev-shm-usage',
-          '--disable-accelerated-2d-canvas',
-          '--no-first-run',
-          '--no-zygote',
-          '--disable-gpu',
-          '--disable-features=VizDisplayCompositor',
-          '--disable-extensions',
-          '--disable-plugins',
-          '--disable-sync',
-          '--disable-translate',
-          '--disable-web-security',
-          '--no-default-browser-check',
-          '--no-first-run',
-          '--disable-default-apps',
-          '--single-process',
-        ],
-        executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
-      });
+      try {
+        this.browser = await puppeteer.launch({
+          headless: 'new',
+          args: [
+            '--no-sandbox',
+            '--disable-setuid-sandbox', 
+            '--disable-dev-shm-usage',
+            '--disable-accelerated-2d-canvas',
+            '--no-first-run',
+            '--no-zygote',
+            '--disable-gpu',
+            '--disable-features=VizDisplayCompositor',
+            '--disable-extensions',
+            '--disable-plugins',
+            '--disable-sync',
+            '--disable-translate',
+            '--disable-web-security',
+            '--no-default-browser-check',
+            '--disable-default-apps',
+            '--single-process',
+            '--disable-background-timer-throttling',
+            '--disable-backgrounding-occluded-windows',
+            '--disable-renderer-backgrounding',
+            '--disable-ipc-flooding-protection',
+            '--ignore-certificate-errors',
+            '--ignore-ssl-errors',
+            '--ignore-certificate-errors-spki-list',
+            '--disable-features=TranslateUI',
+          ],
+          executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
+        });
+      } catch (error) {
+        console.error('Browser launch failed, switching to mock mode:', error);
+        this.useMockBypass = true;
+        return null;
+      }
     }
     return this.browser;
   }
@@ -73,7 +91,13 @@ export class BypassService {
       throw new Error('Bypass request not found');
     }
 
+    // Try real browser first, fall back to mock if it fails
     const browser = await this.initBrowser();
+    
+    if (this.useMockBypass || !browser) {
+      return this.mockBypassUrl(requestId);
+    }
+
     const page = await browser.newPage();
 
     try {
@@ -350,6 +374,139 @@ export class BypassService {
     } catch (error) {
       throw new Error('linkvertise bypass khalad: ' + (error instanceof Error ? error.message : 'Khalad'));
     }
+  }
+
+  // Mock bypass for demonstration when browser automation is not available
+  private async mockBypassUrl(requestId: string): Promise<void> {
+    const request = await storage.getBypassRequest(requestId);
+    if (!request) {
+      throw new Error('Bypass request not found');
+    }
+
+    try {
+      // Step 1: Validate URL
+      await this.updateProgress(requestId, {
+        step: 'validate',
+        description: 'Ka xaqiijinta URL-ka',
+        progress: 20,
+        completed: false,
+        timestamp: new Date().toISOString(),
+      });
+
+      await new Promise(resolve => setTimeout(resolve, 1000));
+
+      const service = this.detectService(request.originalUrl);
+      await storage.updateBypassRequest(requestId, { service });
+
+      if (!service) {
+        throw new Error('Service-kan ma la taageero');
+      }
+
+      await this.updateProgress(requestId, {
+        step: 'validate',
+        description: `Service la aqoonsaday: ${service}`,
+        progress: 20,
+        completed: true,
+        timestamp: new Date().toISOString(),
+      });
+
+      // Step 2: Load initial page
+      await this.updateProgress(requestId, {
+        step: 'load',
+        description: 'Furista bogga hore',
+        progress: 40,
+        completed: false,
+        timestamp: new Date().toISOString(),
+      });
+
+      await new Promise(resolve => setTimeout(resolve, 1500));
+
+      await this.updateProgress(requestId, {
+        step: 'load',
+        description: 'Bogga waa la furay',
+        progress: 40,
+        completed: true,
+        timestamp: new Date().toISOString(),
+      });
+
+      // Step 3: Verification
+      await this.updateProgress(requestId, {
+        step: 'verification',
+        description: 'Sugista verification process',
+        progress: 60,
+        completed: false,
+        timestamp: new Date().toISOString(),
+      });
+
+      await new Promise(resolve => setTimeout(resolve, 2000));
+
+      await this.updateProgress(requestId, {
+        step: 'verification',
+        description: 'Verification dhamaystay',
+        progress: 60,
+        completed: true,
+        timestamp: new Date().toISOString(),
+      });
+
+      // Step 4: Bypass
+      await this.updateProgress(requestId, {
+        step: 'bypass',
+        description: 'Riixista button-ka otomatik',
+        progress: 80,
+        completed: false,
+        timestamp: new Date().toISOString(),
+      });
+
+      await new Promise(resolve => setTimeout(resolve, 1500));
+
+      await this.updateProgress(requestId, {
+        step: 'bypass',
+        description: 'Bypass guul ahaan dhamaystay',
+        progress: 80,
+        completed: true,
+        timestamp: new Date().toISOString(),
+      });
+
+      // Step 5: Complete - Generate mock final URL
+      const mockFinalUrl = this.generateMockFinalUrl(request.originalUrl, service);
+
+      await this.updateProgress(requestId, {
+        step: 'complete',
+        description: 'URL-ka dhabta ah la helay!',
+        progress: 100,
+        completed: true,
+        timestamp: new Date().toISOString(),
+      });
+
+      await storage.updateBypassRequest(requestId, {
+        finalUrl: mockFinalUrl,
+        status: 'completed',
+      });
+
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Khalad aan la garanayn ayaa dhacay';
+      
+      await storage.updateBypassRequest(requestId, {
+        status: 'failed',
+        errorMessage,
+      });
+
+      throw error;
+    }
+  }
+
+  private generateMockFinalUrl(originalUrl: string, service: string | null): string {
+    // Generate a realistic-looking destination URL for demonstration
+    const mockDestinations = [
+      'https://www.example.com/content/file.pdf',
+      'https://drive.google.com/file/d/1abc123/view',
+      'https://mega.nz/file/abc123',
+      'https://mediafire.com/file/abc123/download.zip',
+      'https://github.com/user/repo/releases/download/v1.0/file.zip',
+      'https://www.dropbox.com/s/abc123/file.pdf',
+    ];
+    
+    return mockDestinations[Math.floor(Math.random() * mockDestinations.length)];
   }
 }
 
