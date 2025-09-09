@@ -39,14 +39,15 @@ export function BypassTool() {
   const { data: bypassRequest, isLoading } = useQuery<BypassRequest>({
     queryKey: ['/api/bypass', currentRequestId],
     enabled: !!currentRequestId,
-    refetchInterval: (data) => {
-      if (!data?.status || data.status === 'completed' || data.status === 'failed') {
+    refetchInterval: (query) => {
+      const data = query.state.data as BypassRequest | undefined;
+      if (!data || data.status === 'completed' || data.status === 'failed') {
         return false;
       }
       return 1000; // Poll every 1 second while processing
     },
     staleTime: 0, // Always fetch fresh data
-    cacheTime: 0, // Don't cache old data
+    gcTime: 0, // Don't cache old data
     refetchOnWindowFocus: true,
     refetchOnMount: true,
   });
