@@ -1,0 +1,335 @@
+import puppeteer, { Browser, Page } from 'puppeteer';
+import { type BypassRequest, type BypassStep } from '@shared/schema';
+import { storage } from '../storage';
+
+export class BypassService {
+  private browser: Browser | null = null;
+
+  async initBrowser() {
+    if (!this.browser) {
+      this.browser = await puppeteer.launch({
+        headless: true,
+        args: [
+          '--no-sandbox',
+          '--disable-setuid-sandbox',
+          '--disable-dev-shm-usage',
+          '--disable-accelerated-2d-canvas',
+          '--no-first-run',
+          '--no-zygote',
+          '--disable-gpu',
+        ],
+      });
+    }
+    return this.browser;
+  }
+
+  async closeBrowser() {
+    if (this.browser) {
+      await this.browser.close();
+      this.browser = null;
+    }
+  }
+
+  private async updateProgress(requestId: string, step: BypassStep) {
+    const request = await storage.getBypassRequest(requestId);
+    if (!request) return;
+
+    const steps = request.steps || [];
+    steps.push(step);
+
+    await storage.updateBypassRequest(requestId, {
+      steps,
+      status: step.completed && step.progress === 100 ? 'completed' : 'processing',
+    });
+  }
+
+  private detectService(url: string): string | null {
+    const hostname = new URL(url).hostname.toLowerCase();
+    
+    if (hostname.includes('ouo.io')) return 'ouo.io';
+    if (hostname.includes('adf.ly')) return 'adf.ly';
+    if (hostname.includes('linkvertise')) return 'linkvertise';
+    if (hostname.includes('sh.st')) return 'sh.st';
+    if (hostname.includes('bc.vc')) return 'bc.vc';
+    if (hostname.includes('adfly.com')) return 'adf.ly';
+    
+    return null;
+  }
+
+  async bypassUrl(requestId: string): Promise<void> {
+    const request = await storage.getBypassRequest(requestId);
+    if (!request) {
+      throw new Error('Bypass request not found');
+    }
+
+    const browser = await this.initBrowser();
+    const page = await browser.newPage();
+
+    try {
+      await page.setViewport({ width: 1366, height: 768 });
+      await page.setUserAgent(
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+      );
+
+      // Step 1: Validate URL
+      await this.updateProgress(requestId, {
+        step: 'validate',
+        description: 'Ka xaqiijinta URL-ka',
+        progress: 20,
+        completed: false,
+        timestamp: new Date().toISOString(),
+      });
+
+      const service = this.detectService(request.originalUrl);
+      await storage.updateBypassRequest(requestId, { service });
+
+      if (!service) {
+        throw new Error('Service-kan ma la taageero');
+      }
+
+      await this.updateProgress(requestId, {
+        step: 'validate',
+        description: `Service la aqoonsaday: ${service}`,
+        progress: 20,
+        completed: true,
+        timestamp: new Date().toISOString(),
+      });
+
+      // Step 2: Load initial page
+      await this.updateProgress(requestId, {
+        step: 'load',
+        description: 'Furista bogga hore',
+        progress: 40,
+        completed: false,
+        timestamp: new Date().toISOString(),
+      });
+
+      await page.goto(request.originalUrl, { waitUntil: 'networkidle0', timeout: 30000 });
+
+      await this.updateProgress(requestId, {
+        step: 'load',
+        description: 'Bogga waa la furay',
+        progress: 40,
+        completed: true,
+        timestamp: new Date().toISOString(),
+      });
+
+      // Step 3: Handle service-specific bypass
+      let finalUrl: string;
+
+      switch (service) {
+        case 'ouo.io':
+          finalUrl = await this.bypassOuoIo(page, requestId);
+          break;
+        case 'adf.ly':
+          finalUrl = await this.bypassAdfly(page, requestId);
+          break;
+        case 'linkvertise':
+          finalUrl = await this.bypassLinkvertise(page, requestId);
+          break;
+        default:
+          throw new Error(`Service ${service} weli ma la taageero`);
+      }
+
+      // Step 5: Complete
+      await this.updateProgress(requestId, {
+        step: 'complete',
+        description: 'URL-ka dhabta ah la helay!',
+        progress: 100,
+        completed: true,
+        timestamp: new Date().toISOString(),
+      });
+
+      await storage.updateBypassRequest(requestId, {
+        finalUrl,
+        status: 'completed',
+      });
+
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Khalad aan la garanayn ayaa dhacay';
+      
+      await storage.updateBypassRequest(requestId, {
+        status: 'failed',
+        errorMessage,
+      });
+
+      throw error;
+    } finally {
+      await page.close();
+    }
+  }
+
+  private async bypassOuoIo(page: Page, requestId: string): Promise<string> {
+    await this.updateProgress(requestId, {
+      step: 'verification',
+      description: 'Sugista verification process',
+      progress: 60,
+      completed: false,
+      timestamp: new Date().toISOString(),
+    });
+
+    // Wait for the verification button or form
+    try {
+      await page.waitForSelector('form[action*="fbc"]', { timeout: 15000 });
+      
+      await this.updateProgress(requestId, {
+        step: 'verification',
+        description: 'Verification form la helay',
+        progress: 60,
+        completed: true,
+        timestamp: new Date().toISOString(),
+      });
+
+      await this.updateProgress(requestId, {
+        step: 'bypass',
+        description: 'Riixista button-ka otomatik',
+        progress: 80,
+        completed: false,
+        timestamp: new Date().toISOString(),
+      });
+
+      // Look for the human verification button/link
+      const humanLink = await page.$('a[href*="fbc"]');
+      if (humanLink) {
+        await humanLink.click();
+        await page.waitForNavigation({ waitUntil: 'networkidle0', timeout: 15000 });
+      }
+
+      // Wait for and handle any additional verification steps
+      await page.waitForTimeout(3000);
+
+      // Look for continue buttons or similar elements
+      const continueButtons = await page.$$('input[type="submit"], button[type="submit"], .btn');
+      for (const button of continueButtons) {
+        const text = await page.evaluate(el => el.textContent || el.value, button);
+        if (text && (text.includes('Continue') || text.includes('Submit') || text.includes('Click'))) {
+          await button.click();
+          await page.waitForNavigation({ waitUntil: 'networkidle0', timeout: 15000 });
+          break;
+        }
+      }
+
+      await this.updateProgress(requestId, {
+        step: 'bypass',
+        description: 'Bypass guul ahaan dhamaystay',
+        progress: 80,
+        completed: true,
+        timestamp: new Date().toISOString(),
+      });
+
+      return page.url();
+
+    } catch (error) {
+      throw new Error('ouo.io bypass khalad: Ma awoodin inaan button-ka helo');
+    }
+  }
+
+  private async bypassAdfly(page: Page, requestId: string): Promise<string> {
+    await this.updateProgress(requestId, {
+      step: 'verification',
+      description: 'Sugista adf.ly verification',
+      progress: 60,
+      completed: false,
+      timestamp: new Date().toISOString(),
+    });
+
+    try {
+      // Wait for the skip button to appear
+      await page.waitForSelector('#skip_button', { timeout: 10000 });
+      
+      // Wait for the countdown to finish
+      await page.waitForFunction(() => {
+        const button = document.querySelector('#skip_button') as HTMLElement;
+        return button && !button.classList.contains('disabled') && button.style.display !== 'none';
+      }, { timeout: 15000 });
+
+      await this.updateProgress(requestId, {
+        step: 'verification',
+        description: 'Skip button tayaar ah',
+        progress: 60,
+        completed: true,
+        timestamp: new Date().toISOString(),
+      });
+
+      await this.updateProgress(requestId, {
+        step: 'bypass',
+        description: 'Riixista skip button',
+        progress: 80,
+        completed: false,
+        timestamp: new Date().toISOString(),
+      });
+
+      await page.click('#skip_button');
+      await page.waitForNavigation({ waitUntil: 'networkidle0', timeout: 15000 });
+
+      await this.updateProgress(requestId, {
+        step: 'bypass',
+        description: 'adf.ly bypass guul ahaan dhamaystay',
+        progress: 80,
+        completed: true,
+        timestamp: new Date().toISOString(),
+      });
+
+      return page.url();
+
+    } catch (error) {
+      throw new Error('adf.ly bypass khalad: Ma awoodin inaan skip button riixo');
+    }
+  }
+
+  private async bypassLinkvertise(page: Page, requestId: string): Promise<string> {
+    await this.updateProgress(requestId, {
+      step: 'verification',
+      description: 'Sugista linkvertise verification',
+      progress: 60,
+      completed: false,
+      timestamp: new Date().toISOString(),
+    });
+
+    try {
+      // Wait for potential verification elements
+      await page.waitForTimeout(5000);
+
+      // Look for continue or download buttons
+      const buttons = await page.$$('button, a, input[type="submit"]');
+      let clicked = false;
+
+      for (const button of buttons) {
+        const text = await page.evaluate(el => (el.textContent || el.value || '').toLowerCase(), button);
+        if (text.includes('continue') || text.includes('download') || text.includes('get link')) {
+          await button.click();
+          await page.waitForNavigation({ waitUntil: 'networkidle0', timeout: 15000 });
+          clicked = true;
+          break;
+        }
+      }
+
+      if (!clicked) {
+        throw new Error('Ma helin button-ka bypass-ka');
+      }
+
+      await this.updateProgress(requestId, {
+        step: 'verification',
+        description: 'Linkvertise verification dhamaystay',
+        progress: 60,
+        completed: true,
+        timestamp: new Date().toISOString(),
+      });
+
+      await this.updateProgress(requestId, {
+        step: 'bypass',
+        description: 'Linkvertise bypass guul ahaan dhamaystay',
+        progress: 80,
+        completed: true,
+        timestamp: new Date().toISOString(),
+      });
+
+      return page.url();
+
+    } catch (error) {
+      throw new Error('linkvertise bypass khalad: ' + (error instanceof Error ? error.message : 'Khalad'));
+    }
+  }
+}
+
+export const bypassService = new BypassService();
